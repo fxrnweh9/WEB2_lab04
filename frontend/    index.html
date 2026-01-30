@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Analytics Platform</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial; max-width: 900px; margin: 20px auto; }
+    .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+    input, select, button { padding: 8px; }
+    #metrics { margin-top: 12px; }
+    canvas { margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <h2>Time-series Analytics</h2>
+
+  <div class="row">
+    <div>
+      <label>Field</label><br/>
+      <select id="field">
+        <option value="field1">field1</option>
+        <option value="field2">field2</option>
+        <option value="field3">field3</option>
+      </select>
+    </div>
+
+    <div>
+      <label>Start date</label><br/>
+      <input id="start" type="date" value="2025-01-01" />
+    </div>
+
+    <div>
+      <label>End date</label><br/>
+      <input id="end" type="date" value="2025-01-05" />
+    </div>
+
+    <button id="load">Load</button>
+  </div>
+
+  <div id="metrics"></div>
+  <canvas id="chart" height="120"></canvas>
+
+  <script>
+    const API = "http://localhost:3000";
+    let chart;
+
+    function fmt(n) {
+      if (typeof n !== "number") return "-";
+      return Math.round(n * 1000) / 1000;
+    }
+
+    async function loadData() {
+      const field = document.getElementById("field").value;
+      const start = document.getElementById("start").value;
+      const end = document.getElementById("end").value;
+
+      // 1) series
+      const res1 = await fetch(`${API}/api/measurements?field=${field}&start_date=${start}&end_date=${end}`);
+      const series = await res1.json();
+      if (!res1.ok) {
+        document.getElementById("metrics").textContent = series.message || "Error";
+        return;
+      }
+
+      // 2) metrics
+      const res2 = await fetch(`${API}/api/measurements/metrics?field=${field}&start_date=${start}&end_date=${end}`);
+      const metrics = await res2.json();
+      if (!res2.ok) {
+        document.getElementById("metrics").textContent = metrics.message || "Error";
+        return;
+      }
+
+      document.getElementById("metrics").innerHTML =
+        `<b>Metrics</b><br/>
+         avg: ${fmt(metrics.avg)}<br/>
+         min: ${fmt(metrics.min)}<br/>
+         max: ${fmt(metrics.max)}<br/>
+         stdDev: ${fmt(metrics.stdDev)}`;
+
+      const labels = series.map(x => new Date(x.timestamp).toLocaleString());
+      const values = series.map(x => x[field]);
+
+      if (chart) chart.destroy();
+      chart = new Chart(document.getElementById("chart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{ label: field, data: values }]
+        }
+      });
+    }
+
+    document.getElementById("load").addEventListener("click", loadData);
+    loadData();
+  </script>
+</body>
+</html>
